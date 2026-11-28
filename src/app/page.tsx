@@ -45,13 +45,19 @@ export default function Home() {
   
   const [viewingProfile, setViewingProfile] = useState<ProfileData | null>(null);
   const [profileTab, setProfileTab] = useState<'echoes' | 'whispers'>('echoes');
-  const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
   const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
   const [activeChat, setActiveChat] = useState<string | null>(null);
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [replyingTo, setReplyingTo] = useState<{ id: string, name: string } | null>(null);
+
+  // NEW STATES
+  const [whisperNames, setWhisperNames] = useState<{ [key: string]: string }>({});
+  const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
+  const [dmName, setDmName] = useState('');
+  const [amplifyTarget, setAmplifyTarget] = useState<Post | null>(null);
+  const [amplifyText, setAmplifyText] = useState('');
 
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -149,6 +155,7 @@ export default function Home() {
   };
 
   const checkVerification = (name: string) => {
+    if (!name) return false;
     const userPosts = posts.filter(p => p.displayName === name);
     let userRepliesCount = 0;
     let totalLikes = 0;
@@ -157,7 +164,7 @@ export default function Home() {
       p.comments.forEach(c => {
         if (c.displayName === name) userRepliesCount++;
       });
-      if (p.displayName === name) totalLikes += p.likes;
+      if (p.displayName === name) totalLikes += (p.likes || 0); // FIX: Added || 0
     });
 
     const hasActivity = userPosts.length >= 3 || userRepliesCount >= 5;
@@ -201,9 +208,11 @@ export default function Home() {
 
   const sendDM = async () => {
     if (!dmTarget || !dmTexts[dmTarget.name]?.trim()) return;
-    const res = await fetch('/api/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderKey: deviceKey, receiverKey: dmTarget.authorKey, content: dmTexts[dmTarget.name] }) });
+    const nameToUse = dmName.trim() || 'Anonymous';
+    const res = await fetch('/api/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderKey: deviceKey, receiverKey: dmTarget.authorKey, content: `[${nameToUse}] ${dmTexts[dmTarget.name]}` }) });
     if (!res.ok) { alert("Failed to send."); return; }
     setDmTexts({ ...dmTexts, [dmTarget.name]: '' });
+    setDmName('');
     setDmTarget(null);
     alert("Whisper sent! Check your Inbox.");
   };
@@ -217,9 +226,39 @@ export default function Home() {
       setReplyingTo(null);
     }
 
-    await fetch(`/api/posts/${postId}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text, display_name: 'Anonymous' }) });
+    const nameToUse = whisperNames[postId]?.trim() || 'Anonymous';
+    await fetch(`/api/posts/${postId}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text, display_name: nameToUse }) });
     setReplyTexts({ ...replyTexts, [postId]: '' });
+    setWhisperNames({ ...whisperNames, [postId]: '' });
     fetchPosts();
+  };
+
+  const handleAmplify = async () => {
+    if (!amplifyTarget) return;
+    
+    let shareText = amplifyTarget.content;
+    if (amplifyText.trim()) {
+      shareText = `"${amplifyText.trim()}"\n\n— Regarding this Echo:\n"${amplifyTarget.content}"`;
+    }
+
+    const shareData = {
+      title: 'Masses - Anonymous Public Square',
+      text: shareText,
+      url: window.location.origin,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${shareText}\n\nRead more on Masses: ${window.location.origin}`);
+        alert("Copied to clipboard! Paste it anywhere.");
+      }
+    } catch (err) {
+      console.log('Error sharing:', err);
+    }
+    setAmplifyTarget(null);
+    setAmplifyText('');
   };
 
   const toggleThread = (id: string) => {
@@ -470,6 +509,13 @@ export default function Home() {
                 <svg xmlns="http://www.w3.org/2000/svg" fill={likedPosts.has(post.id) ? "currentColor" : "none"} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg>
                 {post.likes}
               </button>
+
+              <button onClick={() => setAmplifyTarget(post)} className="flex items-center gap-2 text-sm font-medium transition-colors text-[#9CA3AF] hover:text-[#38BDF8]">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
+                </svg>
+                Amplify
+              </button>
             </div>
 
             {isOpen && (
@@ -503,6 +549,9 @@ export default function Home() {
                       <button onClick={() => setReplyingTo(null)} className="text-[#9CA3AF]">✕</button>
                     </div>
                   )}
+                  <div className="flex gap-2 mb-1">
+                     <input type="text" placeholder="Name (Optional)" value={whisperNames[post.id] || ''} onChange={(e) => setWhisperNames({ ...whisperNames, [post.id]: e.target.value })} className="w-1/3 bg-transparent border-b border-[#242632] p-1 text-xs text-[#9CA3AF] outline-none focus:border-[#8B5CF6]" />
+                  </div>
                   <div className="flex gap-2">
                     <input type="text" placeholder={replyingTo ? `Reply to @${replyingTo.name}...` : "Whisper publicly..."} value={replyTexts[post.id] || ''} onChange={(e) => setReplyTexts({ ...replyTexts, [post.id]: e.target.value })} className="flex-1 bg-[#14151C] border border-[#242632] rounded-xl p-3 text-sm outline-none focus:border-[#8B5CF6] transition-all text-white placeholder-[#9CA3AF]" onKeyDown={(e) => e.key === 'Enter' && submitReply(post.id)} />
                     <button onClick={() => submitReply(post.id)} className="text-sm font-bold px-3 text-[#8B5CF6] hover:text-white transition-colors">Reply</button>
@@ -520,12 +569,58 @@ export default function Home() {
         </button>
       )}
 
+      {/* AMPLIFY MODAL */}
+      {amplifyTarget && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setAmplifyTarget(null)}>
+          <div className="w-full max-w-[400px] bg-[#14151C] border border-[#242632] rounded-2xl p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-white font-bold mb-1">Amplify Echo</h3>
+            <p className="text-xs text-[#9CA3AF] mb-4">Add your own thoughts or just share it raw.</p>
+            
+            <div className="p-3 bg-[#08090D] border border-[#242632] rounded-xl mb-4 text-sm text-[#9CA3AF] italic border-l-2 border-l-[#8B5CF6]">
+              "{amplifyTarget.content}"
+            </div>
+
+            <textarea 
+              placeholder="Add your commentary (optional)..." 
+              value={amplifyText}
+              onChange={(e) => setAmplifyText(e.target.value)}
+              className="w-full bg-[#08090D] border border-[#242632] rounded-xl p-3 text-sm text-white outline-none focus:border-[#8B5CF6] mb-4 resize-none" 
+              rows={2}
+            />
+            
+            <div className="flex justify-end gap-3">
+              <button onClick={() => setAmplifyTarget(null)} className="text-sm text-[#9CA3AF]">Cancel</button>
+              <button onClick={handleAmplify} className="text-sm font-bold bg-gradient-to-r from-[#8B5CF6] to-[#DB2777] text-white px-4 py-2 rounded-lg flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" /></svg>
+                Share
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {dmTarget && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setDmTarget(null)}>
           <div className="w-full max-w-[400px] bg-[#14151C] border border-[#242632] rounded-2xl p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-white font-bold mb-1">Message {dmTarget.name}</h3>
             <p className="text-xs text-[#9CA3AF] mb-4">This will be sent privately to their Inbox.</p>
-            <input type="text" placeholder="Type your whisper..." value={dmTexts[dmTarget.name] || ''} onChange={(e) => setDmTexts({...dmTexts, [dmTarget.name]: e.target.value})} className="w-full bg-[#08090D] border border-[#242632] rounded-xl p-3 text-sm text-white outline-none focus:border-[#8B5CF6] mb-4" autoFocus />
+            
+            <input 
+              type="text" 
+              placeholder="Your Name (Optional)" 
+              value={dmName} 
+              onChange={(e) => setDmName(e.target.value)} 
+              className="w-full bg-transparent border-b border-[#242632] pb-2 mb-3 text-xs text-[#9CA3AF] outline-none focus:border-[#8B5CF6]" 
+            />
+            <input 
+              type="text" 
+              placeholder="Type your whisper..." 
+              value={dmTexts[dmTarget.name] || ''} 
+              onChange={(e) => setDmTexts({...dmTexts, [dmTarget.name]: e.target.value})} 
+              className="w-full bg-[#08090D] border border-[#242632] rounded-xl p-3 text-sm text-white outline-none focus:border-[#8B5CF6] mb-4" 
+              autoFocus 
+            />
+            
             <div className="flex justify-end gap-3">
               <button onClick={() => setDmTarget(null)} className="text-sm text-[#9CA3AF]">Cancel</button>
               <button onClick={sendDM} className="text-sm font-bold bg-gradient-to-r from-[#8B5CF6] to-[#DB2777] text-white px-4 py-2 rounded-lg">Send</button>
