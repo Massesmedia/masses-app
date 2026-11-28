@@ -13,6 +13,7 @@ model Post {
   content     String    @db.Text
   gifUrl      String?   @map("gif_url") @db.Text
   authorKey   String?   @map("author_key") @db.Text
+  likes       Int       @default(0)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   comments    Comment[]
 
@@ -26,6 +27,7 @@ model Comment {
   displayName String    @default("Anonymous") @map("display_name") @db.VarChar(28)
   content     String    @db.Text
   gifUrl      String?   @map("gif_url") @db.Text
+  likes       Int       @default(0)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
   post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
 
