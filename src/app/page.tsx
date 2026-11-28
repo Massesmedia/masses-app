@@ -310,169 +310,167 @@ export default function Home() {
         )}
       </header>
 
-      <main>  {viewingProfile ? (
-    <div className="pb-10 relative">
-      {viewingProfile.authorKey !== deviceKey && viewingProfile.authorKey !== 'me' && (
-        <button onClick={() => setDmTarget(viewingProfile)} className="absolute top-4 right-4 p-3 bg-[#14151C] border border-[#242632] rounded-full hover:border-[#8B5CF6] transition-all z-10">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6 text-[#9CA3AF] hover:text-[#8B5CF6]">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
-          </svg>
-        </button>
-      )}
-
-      <div className="p-6 border-b border-[#242632] flex flex-col items-center bg-[#14151C]/50 pt-10">
-        <div className={`w-24 h-24 rounded-full flex items-center justify-center font-bold text-4xl text-white bg-gradient-to-br ${getAvatarGradient(viewingProfile.name)} mb-4 shadow-lg`}>
-          {viewingProfile.name.charAt(0).toUpperCase()}
-        </div>
-        
-        <div className="flex items-center gap-2 mb-1">
-          <h2 className="text-2xl font-bold text-white">{viewingProfile.name}</h2>
-          {checkVerification(viewingProfile.name) && (
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]" title="Verified by Community Engagement">
-              <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
-            </svg>
-          )}
-        </div>
-        
-        <p className="text-xs text-[#9CA3AF] mb-4">
-          {checkVerification(viewingProfile.name) ? 'Verified Identity' : 'Anonymous Identity'}
-        </p>
-        
-        {(viewingProfile.authorKey === deviceKey || viewingProfile.authorKey === 'me') && (
-          <span className="px-4 py-1 bg-[#242632] text-[#9CA3AF] text-xs font-bold rounded-full">This is You</span>
-        )}
-      </div>
-
-      <div className="flex border-b border-[#242632]">
-        <button onClick={() => setProfileTab('echoes')} className={`flex-1 py-3 text-sm font-bold border-b-2 transition-all ${profileTab === 'echoes' ? 'text-[#8B5CF6] border-[#8B5CF6]' : 'text-[#9CA3AF] border-transparent'}`}>Echoes ({viewingProfile.posts.length})</button>
-        <button onClick={() => setProfileTab('whispers')} className={`flex-1 py-3 text-sm font-bold border-b-2 transition-all ${profileTab === 'whispers' ? 'text-[#8B5CF6] border-[#8B5CF6]' : 'text-[#9CA3AF] border-transparent'}`}>Whispers ({viewingProfile.replies.length})</button>
-      </div>
-
-      <div className="p-4 space-y-4">
-        {profileTab === 'echoes' && (
-          viewingProfile.posts.length === 0 ? <p className="text-center text-[#9CA3AF] mt-10">No Echoes yet.</p> :
-          viewingProfile.posts.map(p => (
-            <div key={p.id} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl">
-              <p className="text-[15px] mb-2 text-[#F4F4F7]">{p.content}</p>
-              <span className="text-xs text-[#9CA3AF]">{timeAgo(p.createdAt)}</span>
-            </div>
-          ))
-        )}
-        {profileTab === 'whispers' && (
-          viewingProfile.replies.length === 0 ? <p className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</p> :
-          viewingProfile.replies.map((r, i) => (
-            <div key={i} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl">
-              <p className="text-[15px] mb-2 text-[#F4F4F7]">"{r.content}"</p>
-              <span className="text-xs text-[#9CA3AF]">{timeAgo(r.createdAt)}</span>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
-
-  ) : isLoading ? (
-    <div className="p-5 space-y-4">{[1,2,3].map(i => <div key={i} className="animate-pulse border border-[#242632] p-5 rounded-xl bg-[#14151C]"><div className="h-3 w-24 bg-[#242632] rounded mb-4"></div><div className="h-4 w-full bg-[#242632] rounded mb-2"></div><div className="h-4 w-2/3 bg-[#242632] rounded"></div></div>)}</div> 
-  )
-
-  : tab === 'search' ? (
-    <div className="p-4 space-y-6">
-      <div className="relative">
-        <input type="text" placeholder="Search Echoes..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-[#14151C] border border-[#242632] rounded-xl p-4 pl-12 text-white outline-none focus:border-[#8B5CF6] transition-all" />
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5 absolute left-4 top-4 text-[#9CA3AF]"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
-      </div>
-
-      <div>
-        <h3 className="text-sm font-bold text-[#F4F4F7] mb-3">Trending Topics</h3>
-        <div className="flex flex-wrap gap-2">
-          {trendingTags.length === 0 ? (
-            <p className="text-xs text-[#9CA3AF]">No trends yet. Start a hashtag!</p>
-          ) : (
-            trendingTags.map(t => (
-              <button key={t.tag} onClick={() => setSearchQuery(t.tag)} className="px-4 py-2 bg-[#14151C] border border-[#242632] rounded-full text-sm text-[#9CA3AF] hover:text-white hover:border-[#8B5CF6] transition-all flex items-center gap-2">
-                {t.tag}
-                <span className="text-[10px] bg-[#242632] px-2 py-0.5 rounded-full">{t.count}</span>
-              </button>
-            ))
-          )}
-        </div>
-      </div>
-
-      <button onClick={() => { setSearchQuery(''); setSort('hot'); setTab('feed'); }} className="w-full text-left mt-8 p-6 bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] rounded-2xl hover:scale-[1.02] active:scale-95 transition-all">
-        <h2 className="text-xl font-bold text-white mb-2">Search. Discover. Explore.</h2>
-        <p className="text-white/80 text-sm">Find what the masses are saying.</p>
+      <main>{viewingProfile ? (
+  <div className="pb-10 relative">
+    {viewingProfile.authorKey !== deviceKey && viewingProfile.authorKey !== 'me' && (
+      <button onClick={() => setDmTarget(viewingProfile)} className="absolute top-4 right-4 p-3 bg-[#14151C] border border-[#242632] rounded-full hover:border-[#8B5CF6] transition-all z-10">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6 text-[#9CA3AF] hover:text-[#8B5CF6]">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
+        </svg>
       </button>
-    </div>
+    )}
 
-  ) : tab === 'inbox' ? (
-    <div className="flex flex-col h-[calc(100vh-140px)]">
-      {!activeChat ? (
-        <div className="p-4 space-y-2 overflow-y-auto">
-          <h2 className="text-lg font-bold text-white mb-4">Whispers</h2>
-          {inboxMessages.length === 0 ? (
-            <div className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</div>
-          ) : (
-            Object.values(inboxMessages.reduce((acc: any, msg) => {
-              const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
-              if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
-              return acc;
-            }, {})).map((chat: any) => (
-              <div key={chat.partner} onClick={() => setActiveChat(chat.partner)} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl cursor-pointer hover:border-[#8B5CF6] transition-all flex items-center gap-3">
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white bg-gradient-to-br ${getAvatarGradient(chat.partner)}`}>
-                  {chat.partner.charAt(0).toUpperCase()}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-white flex items-center gap-1">
-                    Anon_{chat.partner.slice(0,4)}
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-[#8B5CF6]">
-                      <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
-                    </svg>
-                  </p>
-                  <p className="text-xs text-[#9CA3AF] truncate">{chat.lastMsg.content}</p>
-                </div>
-                <span className="text-[10px] text-[#9CA3AF]">{timeAgo(chat.lastMsg.createdAt)}</span>
-              </div>
-            ))
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col flex-1">
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            {inboxMessages.filter(m => m.senderKey === activeChat || m.receiverKey === activeChat).slice().reverse().map(msg => {
-              const isMe = msg.senderKey === deviceKey;
-              return (
-                <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                  <span className="text-[10px] text-[#9CA3AF] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
-                  <div className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] text-white rounded-br-sm' : 'bg-[#14151C] border border-[#242632] text-[#F4F4F7] rounded-bl-sm'}`}>
-                    <p className="text-[15px]">{msg.content}</p>
-                  </div>
-                  <span className="text-[10px] text-[#9CA3AF] mt-1 px-1">{timeAgo(msg.createdAt)}</span>
-                </div>
-              )
-            })}
-            <div ref={chatEndRef} />
-          </div>
-
-          <div className="p-3 bg-[#08090D] border-t border-[#242632]">
-            <div className="flex gap-2">
-              <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
-              <button onClick={() => {
-                 if (dmTexts['reply']?.trim()) {
-                   fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: activeChat, content: dmTexts['reply'] })});
-                   setDmTexts({...dmTexts, 'reply': ''});
-                   setTimeout(fetchInbox, 1000);
-                 }
-              }} className="text-sm font-bold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
-            </div>
-          </div>
-        </div>
+    <div className="p-6 border-b border-[#242632] flex flex-col items-center bg-[#14151C]/50 pt-10">
+      <div className={`w-24 h-24 rounded-full flex items-center justify-center font-bold text-4xl text-white bg-gradient-to-br ${getAvatarGradient(viewingProfile.name)} mb-4 shadow-lg`}>
+        {viewingProfile.name.charAt(0).toUpperCase()}
+      </div>
+      
+      <div className="flex items-center gap-2 mb-1">
+        <h2 className="text-2xl font-bold text-white">{viewingProfile.name}</h2>
+        {checkVerification(viewingProfile.name) && (
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]" title="Verified by Community Engagement">
+            <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
+          </svg>
+        )}
+      </div>
+      
+      <p className="text-xs text-[#9CA3AF] mb-4">
+        {checkVerification(viewingProfile.name) ? 'Verified Identity' : 'Anonymous Identity'}
+      </p>
+      
+      {(viewingProfile.authorKey === deviceKey || viewingProfile.authorKey === 'me') && (
+        <span className="px-4 py-1 bg-[#242632] text-[#9CA3AF] text-xs font-bold rounded-full">This is You</span>
       )}
     </div>
 
-  ) : posts.length === 0 ? (
-    <div className="flex flex-col items-center justify-center p-20 text-center mt-10"><Logo className="w-20 h-20 mb-6 opacity-20" /><p className="text-[#9CA3AF] text-sm">No Echoes yet. Be the first voice.</p></div>
-  )
-  
-  : posts.map((post) => {
+    <div className="flex border-b border-[#242632]">
+      <button onClick={() => setProfileTab('echoes')} className={`flex-1 py-3 text-sm font-bold border-b-2 transition-all ${profileTab === 'echoes' ? 'text-[#8B5CF6] border-[#8B5CF6]' : 'text-[#9CA3AF] border-transparent'}`}>Echoes ({viewingProfile.posts.length})</button>
+      <button onClick={() => setProfileTab('whispers')} className={`flex-1 py-3 text-sm font-bold border-b-2 transition-all ${profileTab === 'whispers' ? 'text-[#8B5CF6] border-[#8B5CF6]' : 'text-[#9CA3AF] border-transparent'}`}>Whispers ({viewingProfile.replies.length})</button>
+    </div>
+
+    <div className="p-4 space-y-4">
+      {profileTab === 'echoes' && (
+        viewingProfile.posts.length === 0 ? <p className="text-center text-[#9CA3AF] mt-10">No Echoes yet.</p> :
+        viewingProfile.posts.map(p => (
+          <div key={p.id} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl">
+            <p className="text-[15px] mb-2 text-[#F4F4F7]">{p.content}</p>
+            <span className="text-xs text-[#9CA3AF]">{timeAgo(p.createdAt)}</span>
+          </div>
+        ))
+      )}
+      {profileTab === 'whispers' && (
+        viewingProfile.replies.length === 0 ? <p className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</p> :
+        viewingProfile.replies.map((r, i) => (
+          <div key={i} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl">
+            <p className="text-[15px] mb-2 text-[#F4F4F7]">"{r.content}"</p>
+            <span className="text-xs text-[#9CA3AF]">{timeAgo(r.createdAt)}</span>
+          </div>
+        ))
+      )}
+    </div>
+  </div>
+
+) : isLoading ? (
+  <div className="p-5 space-y-4">{[1,2,3].map(i => <div key={i} className="animate-pulse border border-[#242632] p-5 rounded-xl bg-[#14151C]"><div className="h-3 w-24 bg-[#242632] rounded mb-4"></div><div className="h-4 w-full bg-[#242632] rounded mb-2"></div><div className="h-4 w-2/3 bg-[#242632] rounded"></div></div>)}</div> 
+)
+
+: tab === 'search' ? (
+  <div className="p-4 space-y-6">
+    <div className="relative">
+      <input type="text" placeholder="Search Echoes..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full bg-[#14151C] border border-[#242632] rounded-xl p-4 pl-12 text-white outline-none focus:border-[#8B5CF6] transition-all" />
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5 absolute left-4 top-4 text-[#9CA3AF]"><path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
+    </div>
+
+    <div>
+      <h3 className="text-sm font-bold text-[#F4F4F7] mb-3">Trending Topics</h3>
+      <div className="flex flex-wrap gap-2">
+        {trendingTags.length === 0 ? (
+          <p className="text-xs text-[#9CA3AF]">No trends yet. Start a hashtag!</p>
+        ) : (
+          trendingTags.map(t => (
+            <button key={t.tag} onClick={() => setSearchQuery(t.tag)} className="px-4 py-2 bg-[#14151C] border border-[#242632] rounded-full text-sm text-[#9CA3AF] hover:text-white hover:border-[#8B5CF6] transition-all flex items-center gap-2">
+              {t.tag}
+              <span className="text-[10px] bg-[#242632] px-2 py-0.5 rounded-full">{t.count}</span>
+            </button>
+          ))
+        )}
+      </div>
+    </div>
+
+    <button onClick={() => { setSearchQuery(''); setSort('hot'); setTab('feed'); }} className="w-full text-left mt-8 p-6 bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] rounded-2xl hover:scale-[1.02] active:scale-95 transition-all">
+      <h2 className="text-xl font-bold text-white mb-2">Search. Discover. Explore.</h2>
+      <p className="text-white/80 text-sm">Find what the masses are saying.</p>
+    </button>
+  </div>
+
+) : tab === 'inbox' ? (
+  <div className="flex flex-col h-[calc(100vh-140px)]">
+    {!activeChat ? (
+      <div className="p-4 space-y-2 overflow-y-auto">
+        <h2 className="text-lg font-bold text-white mb-4">Whispers</h2>
+        {inboxMessages.length === 0 ? (
+          <div className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</div>
+        ) : (
+          Object.values(inboxMessages.reduce((acc: any, msg) => {
+            const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
+            if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
+            return acc;
+          }, {})).map((chat: any) => (
+            <div key={chat.partner} onClick={() => setActiveChat(chat.partner)} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl cursor-pointer hover:border-[#8B5CF6] transition-all flex items-center gap-3">
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white bg-gradient-to-br ${getAvatarGradient(chat.partner)}`}>
+                {chat.partner.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-white flex items-center gap-1">
+                  Anon_{chat.partner.slice(0,4)}
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-[#8B5CF6]">
+                    <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
+                  </svg>
+                </p>
+                <p className="text-xs text-[#9CA3AF] truncate">{chat.lastMsg.content}</p>
+              </div>
+              <span className="text-[10px] text-[#9CA3AF]">{timeAgo(chat.lastMsg.createdAt)}</span>
+            </div>
+          ))
+        )}
+      </div>
+    ) : (
+      <div className="flex flex-col flex-1">
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {inboxMessages.filter(m => m.senderKey === activeChat || m.receiverKey === activeChat).slice().reverse().map(msg => {
+            const isMe = msg.senderKey === deviceKey;
+            return (
+              <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                <span className="text-[10px] text-[#9CA3AF] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
+                <div className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] text-white rounded-br-sm' : 'bg-[#14151C] border border-[#242632] text-[#F4F4F7] rounded-bl-sm'}`}>
+                  <p className="text-[15px]">{msg.content}</p>
+                </div>
+                <span className="text-[10px] text-[#9CA3AF] mt-1 px-1">{timeAgo(msg.createdAt)}</span>
+              </div>
+            )
+          })}
+          <div ref={chatEndRef} />
+        </div>
+
+        <div className="p-3 bg-[#08090D] border-t border-[#242632]">
+          <div className="flex gap-2">
+            <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
+            <button onClick={() => {
+               if (dmTexts['reply']?.trim()) {
+                 fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: activeChat, content: dmTexts['reply'] })});
+                 setDmTexts({...dmTexts, 'reply': ''});
+                 setTimeout(fetchInbox, 1000);
+               }
+            }} className="text-sm font-bold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
+
+) : posts.length === 0 ? (
+  <div className="flex flex-col items-center justify-center p-20 text-center mt-10"><Logo className="w-20 h-20 mb-6 opacity-20" /><p className="text-[#9CA3AF] text-sm">No Echoes yet. Be the first voice.</p></div>
+)  : posts.map((post) => {
       const isOpen = openThreads.has(post.id);
       const avatarGradient = getAvatarGradient(post.displayName);
       const initial = post.displayName.charAt(0).toUpperCase();
@@ -562,13 +560,13 @@ export default function Home() {
         </div>
       );
   })}
-</main>      {tab === 'feed' && !viewingProfile && (
-        <button onClick={() => setIsComposerOpen(true)} className="fixed bottom-24 right-6 w-14 h-14 bg-gradient-to-r from-[#8B5CF6] to-[#DB2777] rounded-full flex items-center justify-center shadow-[0_4px_20px_rgba(139,92,246,0.4)] hover:scale-105 active:scale-95 transition-transform z-40">
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-6 h-6 text-white"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-        </button>
-      )}
+</main>
 
-      {amplifyTarget && (
+{tab === 'feed' && !viewingProfile && (
+  <button onClick={() => setIsComposerOpen(true)} className="fixed bottom-24 right-6 w-14 h-14 bg-gradient-to-r from-[#8B5CF6] to-[#DB2777] rounded-full flex items-center justify-center shadow-[0_4px_20px_rgba(139,92,246,0.4)] hover:scale-105 active:scale-95 transition-transform z-40">
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-6 h-6 text-white"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+  </button>
+)}      {amplifyTarget && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setAmplifyTarget(null)}>
           <div className="w-full max-w-[400px] bg-[#14151C] border border-[#242632] rounded-2xl p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-white font-bold mb-1">Amplify Echo</h3>
