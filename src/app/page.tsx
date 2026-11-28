@@ -52,7 +52,7 @@ export default function Home() {
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [replyingTo, setReplyingTo] = useState<{ id: string, name: string } | null>(null);
 
-  // NEW STATES
+  // New States
   const [whisperNames, setWhisperNames] = useState<{ [key: string]: string }>({});
   const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
   const [dmName, setDmName] = useState('');
@@ -164,7 +164,7 @@ export default function Home() {
       p.comments.forEach(c => {
         if (c.displayName === name) userRepliesCount++;
       });
-      if (p.displayName === name) totalLikes += (p.likes || 0); // FIX: Added || 0
+      if (p.displayName === name) totalLikes += (p.likes || 0);
     });
 
     const hasActivity = userPosts.length >= 3 || userRepliesCount >= 5;
@@ -569,7 +569,6 @@ export default function Home() {
         </button>
       )}
 
-      {/* AMPLIFY MODAL */}
       {amplifyTarget && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setAmplifyTarget(null)}>
           <div className="w-full max-w-[400px] bg-[#14151C] border border-[#242632] rounded-2xl p-5 shadow-2xl" onClick={e => e.stopPropagation()}>
