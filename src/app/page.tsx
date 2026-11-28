@@ -52,7 +52,6 @@ export default function Home() {
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [replyingTo, setReplyingTo] = useState<{ id: string, name: string } | null>(null);
 
-  // New States
   const [whisperNames, setWhisperNames] = useState<{ [key: string]: string }>({});
   const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
   const [dmName, setDmName] = useState('');
