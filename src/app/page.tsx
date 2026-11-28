@@ -1,8 +1,8 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 
-type Comment = { id: string; displayName: string; content: string; gifUrl: string | null; createdAt: string };
-type Post = { id: string; displayName: string; content: string; gifUrl: string | null; authorKey: string | null; createdAt: string; comments: Comment[] };
+type Comment = { id: string; displayName: string; content: string; gifUrl: string | null; likes: number; createdAt: string };
+type Post = { id: string; displayName: string; content: string; gifUrl: string | null; authorKey: string | null; likes: number; createdAt: string; comments: Comment[] };
 type DirectMessage = { id: string; senderKey: string; receiverKey: string; content: string; createdAt: string };
 type ProfileData = { name: string; posts: Post[]; replies: Comment[]; authorKey: string };
 
@@ -48,6 +48,12 @@ export default function Home() {
   const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
   const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
+  // New Chat & Like States
+  const [activeChat, setActiveChat] = useState<string | null>(null);
+  const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
+  const [replyingTo, setReplyingTo] = useState<{ id: string, name: string } | null>(null);
+
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,6 +63,12 @@ export default function Home() {
       localStorage.setItem('masses_device_key', key);
     }
     setDeviceKey(key);
+    
+    // Load likes from LocalStorage so you don't double-like
+    const savedLikes = JSON.parse(localStorage.getItem('masses_likes') || '{"posts":[],"comments":[]}');
+    setLikedPosts(new Set(savedLikes.posts));
+    setLikedComments(new Set(savedLikes.comments));
+
     const savedTab = localStorage.getItem('masses_current_tab');
     if (savedTab) setTabState(savedTab as any);
 
@@ -78,14 +90,15 @@ export default function Home() {
   }, [cooldown]);
 
   useEffect(() => {
-    if (tab === 'inbox' && inboxMessages.length > 0) {
+    if (tab === 'inbox' && activeChat) {
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
-  }, [inboxMessages, tab]);
+  }, [inboxMessages, tab, activeChat]);
 
   const setTab = (newTab: 'feed' | 'search' | 'my-posts' | 'inbox') => {
     setTabState(newTab);
     setViewingProfile(null);
+    setActiveChat(null);
     localStorage.setItem('masses_current_tab', newTab);
   };
 
@@ -114,6 +127,33 @@ export default function Home() {
     const data = await res.json();
     setInboxMessages(data.messages || []);
     setIsLoading(false);
+  };
+
+  const handleLikePost = async (postId: string) => {
+    if (likedPosts.has(postId)) return;
+    const newLikes = new Set(likedPosts).add(postId);
+    setLikedPosts(newLikes);
+    localStorage.setItem('masses_likes', JSON.stringify({ posts: Array.from(newLikes), comments: Array.from(likedComments) }));
+    
+    // Optimistic UI Update
+    setPosts(posts.map(p => p.id === postId ? { ...p, likes: p.likes + 1 } : p));
+
+    await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: postId, type: 'post' }) });
+  };
+
+  const handleLikeComment = async (commentId: string) => {
+    if (likedComments.has(commentId)) return;
+    const newLikes = new Set(likedComments).add(commentId);
+    setLikedComments(newLikes);
+    localStorage.setItem('masses_likes', JSON.stringify({ posts: Array.from(likedPosts), comments: Array.from(newLikes) }));
+
+    // Optimistic UI Update
+    setPosts(posts.map(p => ({
+      ...p,
+      comments: p.comments.map(c => c.id === commentId ? { ...c, likes: c.likes + 1 } : c)
+    })));
+
+    await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: commentId, type: 'comment' }) });
   };
 
   const openProfile = (name: string, authorKey: string) => {
@@ -159,8 +199,15 @@ export default function Home() {
   };
 
   const submitReply = async (postId: string) => {
-    const text = replyTexts[postId];
+    let text = replyTexts[postId];
     if (!text?.trim()) return;
+    
+    // If replying to a specific comment, tag them
+    if (replyingTo && replyingTo.id === postId) {
+      text = `@${replyingTo.name} ${text}`;
+      setReplyingTo(null);
+    }
+
     await fetch(`/api/posts/${postId}/comments`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: text, display_name: 'Anonymous' }) });
     setReplyTexts({ ...replyTexts, [postId]: '' });
     fetchPosts();
@@ -174,16 +221,10 @@ export default function Home() {
 
   const restoreKey = () => {
     const input = prompt("Paste your Secret Recovery Key here:");
-    if (input) {
-      const cleanKey = input.trim();
-      // Accept both dk_ and rk_ formats
-      if (cleanKey.startsWith('dk_') || cleanKey.startsWith('rk_')) {
-        localStorage.setItem('masses_device_key', cleanKey);
-        window.location.reload(); 
-      } else { 
-        alert("Invalid key format."); 
-      }
-    }
+    if (input && (input.trim().startsWith('dk_') || input.trim().startsWith('rk_'))) {
+      localStorage.setItem('masses_device_key', input.trim());
+      window.location.reload(); 
+    } else { alert("Invalid key format."); }
   };
 
   const timeAgo = (date: string) => {
@@ -201,8 +242,8 @@ export default function Home() {
       
       <header className="sticky top-0 bg-[#08090D]/90 backdrop-blur-xl border-b border-[#242632] p-4 flex justify-between items-center z-40">
         <div className="flex items-center gap-3">
-          {viewingProfile ? (
-            <button onClick={() => setViewingProfile(null)} className="text-[#9CA3AF] hover:text-white flex items-center gap-2 font-semibold">
+          {viewingProfile || (tab === 'inbox' && activeChat) ? (
+            <button onClick={() => { setViewingProfile(null); setActiveChat(null); }} className="text-[#9CA3AF] hover:text-white flex items-center gap-2 font-semibold">
               ← Back
             </button>
           ) : (
@@ -289,11 +330,7 @@ export default function Home() {
             <p className="text-xs text-[#9CA3AF]">No trends yet. Start a hashtag!</p>
           ) : (
             trendingTags.map(t => (
-              <button 
-                key={t.tag} 
-                onClick={() => setSearchQuery(t.tag)} 
-                className="px-4 py-2 bg-[#14151C] border border-[#242632] rounded-full text-sm text-[#9CA3AF] hover:text-white hover:border-[#8B5CF6] transition-all flex items-center gap-2"
-              >
+              <button key={t.tag} onClick={() => setSearchQuery(t.tag)} className="px-4 py-2 bg-[#14151C] border border-[#242632] rounded-full text-sm text-[#9CA3AF] hover:text-white hover:border-[#8B5CF6] transition-all flex items-center gap-2">
                 {t.tag}
                 <span className="text-[10px] bg-[#242632] px-2 py-0.5 rounded-full">{t.count}</span>
               </button>
@@ -302,66 +339,70 @@ export default function Home() {
         </div>
       </div>
 
-      <button 
-        onClick={() => {
-          setSearchQuery(''); 
-          setSort('hot');     
-          setTab('feed');     
-        }} 
-        className="w-full text-left mt-8 p-6 bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] rounded-2xl hover:scale-[1.02] active:scale-95 transition-all"
-      >
+      <button onClick={() => { setSearchQuery(''); setSort('hot'); setTab('feed'); }} className="w-full text-left mt-8 p-6 bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] rounded-2xl hover:scale-[1.02] active:scale-95 transition-all">
         <h2 className="text-xl font-bold text-white mb-2">Search. Discover. Explore.</h2>
         <p className="text-white/80 text-sm">Find what the masses are saying.</p>
       </button>
-
-      {posts.length > 0 && (
-        <div className="mt-6">
-          <h3 className="text-sm font-bold text-[#F4F4F7] mb-3">Results</h3>
-          {posts.map(post => (
-            <div key={post.id} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl mb-3">
-              <p className="text-[15px] text-[#F4F4F7]">{post.content}</p>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
 
   ) : tab === 'inbox' ? (
-    <div className="p-4 flex flex-col space-y-4 pb-20">
-      <div className="flex flex-col space-y-4">
-        {inboxMessages.length === 0 ? (
-          <div className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</div>
-        ) : (
-          inboxMessages.slice().reverse().map(msg => {
-            const isMe = msg.senderKey === deviceKey;
-            return (
-              <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                <span className="text-[10px] text-[#9CA3AF] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
-                
-                <div className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] text-white rounded-br-sm' : 'bg-[#14151C] border border-[#242632] text-[#F4F4F7] rounded-bl-sm'}`}>
-                  <p className="text-[15px]">{msg.content}</p>
+    <div className="flex flex-col h-[calc(100vh-140px)]">
+      {!activeChat ? (
+        // CHAT LIST VIEW
+        <div className="p-4 space-y-2 overflow-y-auto">
+          <h2 className="text-lg font-bold text-white mb-4">Whispers</h2>
+          {inboxMessages.length === 0 ? (
+            <div className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</div>
+          ) : (
+            // Group messages by unique sender/receiver
+            Object.values(inboxMessages.reduce((acc: any, msg) => {
+              const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
+              if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
+              return acc;
+            }, {})).map((chat: any) => (
+              <div key={chat.partner} onClick={() => setActiveChat(chat.partner)} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl cursor-pointer hover:border-[#8B5CF6] transition-all flex items-center gap-3">
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white bg-gradient-to-br ${getAvatarGradient(chat.partner)}`}>
+                  {chat.partner.charAt(0).toUpperCase()}
                 </div>
-                
-                <span className="text-[10px] text-[#9CA3AF] mt-1 px-1">{timeAgo(msg.createdAt)}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-white">Anon_{chat.partner.slice(0,4)}</p>
+                  <p className="text-xs text-[#9CA3AF] truncate">{chat.lastMsg.content}</p>
+                </div>
+                <span className="text-[10px] text-[#9CA3AF]">{timeAgo(chat.lastMsg.createdAt)}</span>
               </div>
-            )
-          })
-        )}
-        <div ref={chatEndRef} />
-      </div>
+            ))
+          )}
+        </div>
+      ) : (
+        // ACTIVE CHAT VIEW
+        <div className="flex flex-col flex-1">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {inboxMessages.filter(m => m.senderKey === activeChat || m.receiverKey === activeChat).slice().reverse().map(msg => {
+              const isMe = msg.senderKey === deviceKey;
+              return (
+                <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                  <span className="text-[10px] text-[#9CA3AF] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
+                  <div className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] text-white rounded-br-sm' : 'bg-[#14151C] border border-[#242632] text-[#F4F4F7] rounded-bl-sm'}`}>
+                    <p className="text-[15px]">{msg.content}</p>
+                  </div>
+                  <span className="text-[10px] text-[#9CA3AF] mt-1 px-1">{timeAgo(msg.createdAt)}</span>
+                </div>
+              )
+            })}
+            <div ref={chatEndRef} />
+          </div>
 
-      {inboxMessages.length > 0 && (
-        <div className="fixed bottom-16 left-0 right-0 max-w-[600px] mx-auto p-3 bg-[#08090D]/95 backdrop-blur-xl border-t border-[#242632]">
-          <div className="flex gap-2">
-            <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
-            <button onClick={() => {
-               const lastMsg = inboxMessages[0];
-               if (dmTexts['reply']?.trim() && lastMsg) {
-                 fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: lastMsg.senderKey === deviceKey ? lastMsg.receiverKey : lastMsg.senderKey, content: dmTexts['reply'] })});
-                 setDmTexts({...dmTexts, 'reply': ''});
-                 setTimeout(fetchInbox, 1000);
-               }
-            }} className="text-sm font-bold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
+          <div className="p-3 bg-[#08090D] border-t border-[#242632]">
+            <div className="flex gap-2">
+              <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
+              <button onClick={() => {
+                 if (dmTexts['reply']?.trim()) {
+                   fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: activeChat, content: dmTexts['reply'] })});
+                   setDmTexts({...dmTexts, 'reply': ''});
+                   setTimeout(fetchInbox, 1000);
+                 }
+              }} className="text-sm font-bold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
+            </div>
           </div>
         </div>
       )}
@@ -391,15 +432,20 @@ export default function Home() {
 
             <p className="text-[16px] mb-4 whitespace-pre-wrap leading-relaxed text-[#F4F4F7]">{post.content}</p>
             
-            <div className="flex items-center justify-between">
+            <div className="flex items-center gap-6">
               <button onClick={() => toggleThread(post.id)} className={`flex items-center gap-2 text-sm font-medium transition-colors ${isOpen ? 'text-[#8B5CF6]' : 'text-[#9CA3AF] hover:text-[#8B5CF6]'}`}>
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" /></svg>
-                {post.comments.length} Whispers
+                {post.comments.length}
+              </button>
+
+              <button onClick={() => handleLikePost(post.id)} className={`flex items-center gap-2 text-sm font-medium transition-colors ${likedPosts.has(post.id) ? 'text-[#DB2777]' : 'text-[#9CA3AF] hover:text-[#DB2777]'}`}>
+                <svg xmlns="http://www.w3.org/2000/svg" fill={likedPosts.has(post.id) ? "currentColor" : "none"} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg>
+                {post.likes}
               </button>
             </div>
 
             {isOpen && (
-              <div className="mt-4 space-y-3 pl-4 border-l-2 border-[#242632]">
+              <div className="mt-4 space-y-4 pl-4 border-l-2 border-[#242632]">
                 {post.comments.map(c => {
                   const cGradient = getAvatarGradient(c.displayName);
                   return (
@@ -408,14 +454,31 @@ export default function Home() {
                       {c.displayName.charAt(0).toUpperCase()}
                     </div>
                     <div className="flex-1">
-                      <span onClick={() => openProfile(c.displayName, 'unknown')} className="text-xs text-[#9CA3AF] block mb-1 font-semibold cursor-pointer hover:text-white">{c.displayName}</span>
+                      <div className="flex justify-between items-center mb-1">
+                        <span onClick={() => openProfile(c.displayName, 'unknown')} className="text-xs text-[#9CA3AF] font-semibold cursor-pointer hover:text-white">{c.displayName}</span>
+                        <div className="flex items-center gap-3">
+                          <button onClick={() => setReplyingTo({ id: post.id, name: c.displayName })} className="text-[10px] text-[#9CA3AF] hover:text-[#8B5CF6]">Reply</button>
+                          <button onClick={() => handleLikeComment(c.id)} className={`flex items-center gap-1 text-[10px] ${likedComments.has(c.id) ? 'text-[#DB2777]' : 'text-[#9CA3AF] hover:text-[#DB2777]'}`}>
+                            <svg xmlns="http://www.w3.org/2000/svg" fill={likedComments.has(c.id) ? "currentColor" : "none"} viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg>
+                            {c.likes}
+                          </button>
+                        </div>
+                      </div>
                       <span className="text-[14px] text-[#F4F4F7]">{c.content}</span>
                     </div>
                   </div>
                 )})}
-                <div className="flex gap-2 mt-3 pl-9">
-                  <input type="text" placeholder="Whisper publicly..." value={replyTexts[post.id] || ''} onChange={(e) => setReplyTexts({ ...replyTexts, [post.id]: e.target.value })} className="flex-1 bg-[#14151C] border border-[#242632] rounded-xl p-3 text-sm outline-none focus:border-[#8B5CF6] transition-all text-white placeholder-[#9CA3AF]" onKeyDown={(e) => e.key === 'Enter' && submitReply(post.id)} />
-                  <button onClick={() => submitReply(post.id)} className="text-sm font-bold px-3 text-[#8B5CF6] hover:text-white transition-colors">Reply</button>
+                <div className="flex gap-2 mt-3 pl-9 flex-col">
+                  {replyingTo && replyingTo.id === post.id && (
+                    <div className="flex justify-between items-center text-xs text-[#8B5CF6] mb-1 bg-[#8B5CF6]/10 p-2 rounded-lg">
+                      Replying to @{replyingTo.name}
+                      <button onClick={() => setReplyingTo(null)} className="text-[#9CA3AF]">✕</button>
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <input type="text" placeholder={replyingTo ? `Reply to @${replyingTo.name}...` : "Whisper publicly..."} value={replyTexts[post.id] || ''} onChange={(e) => setReplyTexts({ ...replyTexts, [post.id]: e.target.value })} className="flex-1 bg-[#14151C] border border-[#242632] rounded-xl p-3 text-sm outline-none focus:border-[#8B5CF6] transition-all text-white placeholder-[#9CA3AF]" onKeyDown={(e) => e.key === 'Enter' && submitReply(post.id)} />
+                    <button onClick={() => submitReply(post.id)} className="text-sm font-bold px-3 text-[#8B5CF6] hover:text-white transition-colors">Reply</button>
+                  </div>
                 </div>
               </div>
             )}
