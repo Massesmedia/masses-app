@@ -48,7 +48,6 @@ export default function Home() {
   const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
   const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
-  // New Chat & Like States
   const [activeChat, setActiveChat] = useState<string | null>(null);
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
@@ -64,7 +63,6 @@ export default function Home() {
     }
     setDeviceKey(key);
     
-    // Load likes from LocalStorage so you don't double-like
     const savedLikes = JSON.parse(localStorage.getItem('masses_likes') || '{"posts":[],"comments":[]}');
     setLikedPosts(new Set(savedLikes.posts));
     setLikedComments(new Set(savedLikes.comments));
@@ -134,10 +132,7 @@ export default function Home() {
     const newLikes = new Set(likedPosts).add(postId);
     setLikedPosts(newLikes);
     localStorage.setItem('masses_likes', JSON.stringify({ posts: Array.from(newLikes), comments: Array.from(likedComments) }));
-    
-    // Optimistic UI Update
     setPosts(posts.map(p => p.id === postId ? { ...p, likes: p.likes + 1 } : p));
-
     await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: postId, type: 'post' }) });
   };
 
@@ -146,14 +141,29 @@ export default function Home() {
     const newLikes = new Set(likedComments).add(commentId);
     setLikedComments(newLikes);
     localStorage.setItem('masses_likes', JSON.stringify({ posts: Array.from(likedPosts), comments: Array.from(newLikes) }));
-
-    // Optimistic UI Update
     setPosts(posts.map(p => ({
       ...p,
       comments: p.comments.map(c => c.id === commentId ? { ...c, likes: c.likes + 1 } : c)
     })));
-
     await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: commentId, type: 'comment' }) });
+  };
+
+  const checkVerification = (name: string) => {
+    const userPosts = posts.filter(p => p.displayName === name);
+    let userRepliesCount = 0;
+    let totalLikes = 0;
+    
+    posts.forEach(p => {
+      p.comments.forEach(c => {
+        if (c.displayName === name) userRepliesCount++;
+      });
+      if (p.displayName === name) totalLikes += p.likes;
+    });
+
+    const hasActivity = userPosts.length >= 3 || userRepliesCount >= 5;
+    const hasEngagement = totalLikes >= 5;
+
+    return hasActivity && hasEngagement;
   };
 
   const openProfile = (name: string, authorKey: string) => {
@@ -202,7 +212,6 @@ export default function Home() {
     let text = replyTexts[postId];
     if (!text?.trim()) return;
     
-    // If replying to a specific comment, tag them
     if (replyingTo && replyingTo.id === postId) {
       text = `@${replyingTo.name} ${text}`;
       setReplyingTo(null);
@@ -277,8 +286,19 @@ export default function Home() {
         <div className={`w-24 h-24 rounded-full flex items-center justify-center font-bold text-4xl text-white bg-gradient-to-br ${getAvatarGradient(viewingProfile.name)} mb-4 shadow-lg`}>
           {viewingProfile.name.charAt(0).toUpperCase()}
         </div>
-        <h2 className="text-2xl font-bold text-white mb-1">{viewingProfile.name}</h2>
-        <p className="text-xs text-[#9CA3AF] mb-4">Anonymous Identity</p>
+        
+        <div className="flex items-center gap-2 mb-1">
+          <h2 className="text-2xl font-bold text-white">{viewingProfile.name}</h2>
+          {checkVerification(viewingProfile.name) && (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]" title="Verified by Community Engagement">
+              <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
+            </svg>
+          )}
+        </div>
+        
+        <p className="text-xs text-[#9CA3AF] mb-4">
+          {checkVerification(viewingProfile.name) ? 'Verified Identity' : 'Anonymous Identity'}
+        </p>
         
         {(viewingProfile.authorKey === deviceKey || viewingProfile.authorKey === 'me') && (
           <span className="px-4 py-1 bg-[#242632] text-[#9CA3AF] text-xs font-bold rounded-full">This is You</span>
@@ -348,13 +368,11 @@ export default function Home() {
   ) : tab === 'inbox' ? (
     <div className="flex flex-col h-[calc(100vh-140px)]">
       {!activeChat ? (
-        // CHAT LIST VIEW
         <div className="p-4 space-y-2 overflow-y-auto">
           <h2 className="text-lg font-bold text-white mb-4">Whispers</h2>
           {inboxMessages.length === 0 ? (
             <div className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</div>
           ) : (
-            // Group messages by unique sender/receiver
             Object.values(inboxMessages.reduce((acc: any, msg) => {
               const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
               if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
@@ -365,7 +383,12 @@ export default function Home() {
                   {chat.partner.charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-white">Anon_{chat.partner.slice(0,4)}</p>
+                  <p className="text-sm font-bold text-white flex items-center gap-1">
+                    Anon_{chat.partner.slice(0,4)}
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-[#8B5CF6]">
+                      <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
+                    </svg>
+                  </p>
                   <p className="text-xs text-[#9CA3AF] truncate">{chat.lastMsg.content}</p>
                 </div>
                 <span className="text-[10px] text-[#9CA3AF]">{timeAgo(chat.lastMsg.createdAt)}</span>
@@ -374,7 +397,6 @@ export default function Home() {
           )}
         </div>
       ) : (
-        // ACTIVE CHAT VIEW
         <div className="flex flex-col flex-1">
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {inboxMessages.filter(m => m.senderKey === activeChat || m.receiverKey === activeChat).slice().reverse().map(msg => {
@@ -425,8 +447,14 @@ export default function Home() {
 
           <div className="flex-1 min-w-0">
             <div onClick={() => openProfile(post.displayName, post.authorKey || 'unknown')} className="flex justify-between text-[13px] text-[#9CA3AF] mb-1 font-medium items-center cursor-pointer hover:text-white">
-              <span className="truncate flex items-center gap-2">
-                {post.displayName} <span className="text-[10px] opacity-70">• {timeAgo(post.createdAt)}</span>
+              <span className="truncate flex items-center gap-1.5">
+                {post.displayName} 
+                {checkVerification(post.displayName) && (
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-[#8B5CF6]">
+                    <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
+                  </svg>
+                )}
+                <span className="text-[10px] opacity-70">• {timeAgo(post.createdAt)}</span>
               </span>
             </div>
 
