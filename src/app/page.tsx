@@ -401,9 +401,7 @@ export default function Home() {
       <h2 className="text-xl font-bold text-white mb-2">Search. Discover. Explore.</h2>
       <p className="text-white/80 text-sm">Find what the masses are saying.</p>
     </button>
-  </div>
-
-) : tab === 'inbox' ? (
+  </div>) : tab === 'inbox' ? (
   <div className="flex flex-col h-[calc(100vh-140px)]">
     {!activeChat ? (
       <div className="p-4 space-y-2 overflow-y-auto">
