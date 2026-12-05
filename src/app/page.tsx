@@ -336,7 +336,7 @@ export default function Home() {
             </button>
           </div>
         ) : tab === 'inbox' ? (
-          <div className="flex flex-col h-[calc(100vh-140px)]">
+          <div className="flex flex-col h-[calc(100vh-140px)] relative">
             {!activeChat ? (
               <div className="p-4 space-y-2 overflow-y-auto">
                 <h2 className="text-lg font-bold text-white mb-4">My Whispers</h2>
@@ -383,7 +383,6 @@ export default function Home() {
                   <div ref={chatEndRef} />
                 </div>
 
-                {/* FIXED BOTTOM INPUT */}
                 <div className="absolute bottom-0 left-0 right-0 p-3 bg-[#08090D] border-t border-[#242632]">
                   <div className="flex gap-2">
                     <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
