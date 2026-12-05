@@ -40,14 +40,12 @@ export default function Home() {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [deviceKey, setDeviceKey] = useState<string | null>(null);
-  const [inboxMessages, setInboxMessages] = useState<DirectMessage[]>([]);
   const [dmTexts, setDmTexts] = useState<{ [key: string]: string }>({});
   
   const [viewingProfile, setViewingProfile] = useState<ProfileData | null>(null);
   const [profileTab, setProfileTab] = useState<'echoes' | 'whispers'>('echoes');
   const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
-  const [activeChat, setActiveChat] = useState<string | null>(null);
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [replyingTo, setReplyingTo] = useState<{ id: string, name: string } | null>(null);
@@ -57,8 +55,7 @@ export default function Home() {
   const [dmName, setDmName] = useState('');
   const [amplifyTarget, setAmplifyTarget] = useState<Post | null>(null);
   const [amplifyText, setAmplifyText] = useState('');
-
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const [amplifyName, setAmplifyName] = useState('');
 
   useEffect(() => {
     let key = localStorage.getItem('masses_device_key');
@@ -92,23 +89,15 @@ export default function Home() {
     }
   }, [cooldown]);
 
-  useEffect(() => {
-    if (tab === 'inbox' && activeChat) {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [inboxMessages, tab, activeChat]);
-
   const setTab = (newTab: 'feed' | 'search' | 'my-posts' | 'inbox') => {
     setTabState(newTab);
     setViewingProfile(null);
-    setActiveChat(null);
     localStorage.setItem('masses_current_tab', newTab);
   };
 
   useEffect(() => { 
     if (deviceKey && !viewingProfile) {
-      if (tab === 'inbox') fetchInbox();
-      else fetchPosts(); 
+      fetchPosts(); 
     }
   }, [sort, tab, searchQuery, deviceKey, viewingProfile]);
 
@@ -124,20 +113,12 @@ export default function Home() {
     setIsLoading(false);
   };
 
-  const fetchInbox = async () => {
-    setIsLoading(true);
-    const res = await fetch(`/api/inbox?key=${deviceKey}`);
-    const data = await res.json();
-    setInboxMessages(data.messages || []);
-    setIsLoading(false);
-  };
-
   const handleLikePost = async (postId: string) => {
     if (likedPosts.has(postId)) return;
     const newLikes = new Set(likedPosts).add(postId);
     setLikedPosts(newLikes);
     localStorage.setItem('masses_likes', JSON.stringify({ posts: Array.from(newLikes), comments: Array.from(likedComments) }));
-    setPosts(posts.map(p => p.id === postId ? { ...p, likes: p.likes + 1 } : p));
+    setPosts(posts.map(p => p.id === postId ? { ...p, likes: (p.likes || 0) + 1 } : p));
     await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: postId, type: 'post' }) });
   };
 
@@ -148,7 +129,7 @@ export default function Home() {
     localStorage.setItem('masses_likes', JSON.stringify({ posts: Array.from(likedPosts), comments: Array.from(newLikes) }));
     setPosts(posts.map(p => ({
       ...p,
-      comments: p.comments.map(c => c.id === commentId ? { ...c, likes: c.likes + 1 } : c)
+      comments: p.comments.map(c => c.id === commentId ? { ...c, likes: (c.likes || 0) + 1 } : c)
     })));
     await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: commentId, type: 'comment' }) });
   };
@@ -166,10 +147,7 @@ export default function Home() {
       if (p.displayName === name) totalLikes += (p.likes || 0);
     });
 
-    const hasActivity = userPosts.length >= 3 || userRepliesCount >= 5;
-    const hasEngagement = totalLikes >= 5;
-
-    return hasActivity && hasEngagement;
+    return userPosts.length >= 3 && userRepliesCount >= 5 && totalLikes >= 5;
   };
 
   const openProfile = (name: string, authorKey: string) => {
@@ -208,12 +186,11 @@ export default function Home() {
   const sendDM = async () => {
     if (!dmTarget || !dmTexts[dmTarget.name]?.trim()) return;
     const nameToUse = dmName.trim() || 'Anonymous';
-    const res = await fetch('/api/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderKey: deviceKey, receiverKey: dmTarget.authorKey, content: `[${nameToUse}] ${dmTexts[dmTarget.name]}` }) });
-    if (!res.ok) { alert("Failed to send."); return; }
+    await fetch('/api/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderKey: deviceKey, receiverKey: dmTarget.authorKey, content: `[${nameToUse}] ${dmTexts[dmTarget.name]}` }) });
     setDmTexts({ ...dmTexts, [dmTarget.name]: '' });
     setDmName('');
     setDmTarget(null);
-    alert("Whisper sent! Check your Inbox.");
+    alert("Whisper sent!");
   };
 
   const submitReply = async (postId: string) => {
@@ -234,30 +211,24 @@ export default function Home() {
 
   const handleAmplify = async () => {
     if (!amplifyTarget) return;
-    
     let shareText = amplifyTarget.content;
+    const nameStr = amplifyName.trim() ? `${amplifyName.trim()}: ` : '';
+    
     if (amplifyText.trim()) {
-      shareText = `"${amplifyText.trim()}"\n\n— Regarding this Echo:\n"${amplifyTarget.content}"`;
+      shareText = `"${nameStr}${amplifyText.trim()}"\n\n— Regarding this Echo:\n"${amplifyTarget.content}"`;
     }
-
-    const shareData = {
-      title: 'Masses - Anonymous Public Square',
-      text: shareText,
-      url: window.location.origin,
-    };
 
     try {
       if (navigator.share) {
-        await navigator.share(shareData);
+        await navigator.share({ title: 'Masses', text: shareText, url: window.location.origin });
       } else {
         await navigator.clipboard.writeText(`${shareText}\n\nRead more on Masses: ${window.location.origin}`);
-        alert("Copied to clipboard! Paste it anywhere.");
+        alert("Copied to clipboard!");
       }
-    } catch (err) {
-      console.log('Error sharing:', err);
-    }
+    } catch (err) {}
     setAmplifyTarget(null);
     setAmplifyText('');
+    setAmplifyName('');
   };
 
   const toggleThread = (id: string) => {
@@ -289,8 +260,8 @@ export default function Home() {
       
       <header className="sticky top-0 bg-[#08090D]/90 backdrop-blur-xl border-b border-[#242632] p-4 flex justify-between items-center z-40">
         <div className="flex items-center gap-3">
-          {viewingProfile || (tab === 'inbox' && activeChat) ? (
-            <button onClick={() => { setViewingProfile(null); setActiveChat(null); }} className="text-[#9CA3AF] hover:text-white flex items-center gap-2 font-semibold">
+          {viewingProfile ? (
+            <button onClick={() => setViewingProfile(null)} className="text-[#9CA3AF] hover:text-white flex items-center gap-2 font-semibold">
               ← Back
             </button>
           ) : (
@@ -328,7 +299,7 @@ export default function Home() {
       <div className="flex items-center gap-2 mb-1">
         <h2 className="text-2xl font-bold text-white">{viewingProfile.name}</h2>
         {checkVerification(viewingProfile.name) && (
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]" title="Verified by Community Engagement">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]" title="Verified Identity">
             <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
           </svg>
         )}
@@ -402,67 +373,26 @@ export default function Home() {
       <p className="text-white/80 text-sm">Find what the masses are saying.</p>
     </button>
   </div>) : tab === 'inbox' ? (
-  <div className="flex flex-col h-[calc(100vh-140px)]">
-    {!activeChat ? (
-      <div className="p-4 space-y-2 overflow-y-auto">
-        <h2 className="text-lg font-bold text-white mb-4">Whispers</h2>
-        {inboxMessages.length === 0 ? (
-          <div className="text-center text-[#9CA3AF] mt-10">No Whispers yet.</div>
-        ) : (
-          Object.values(inboxMessages.reduce((acc: any, msg) => {
-            const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
-            if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
-            return acc;
-          }, {})).map((chat: any) => (
-            <div key={chat.partner} onClick={() => setActiveChat(chat.partner)} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl cursor-pointer hover:border-[#8B5CF6] transition-all flex items-center gap-3">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white bg-gradient-to-br ${getAvatarGradient(chat.partner)}`}>
-                {chat.partner.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-bold text-white flex items-center gap-1">
-                  Anon_{chat.partner.slice(0,4)}
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3 text-[#8B5CF6]">
-                    <path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" />
-                  </svg>
-                </p>
-                <p className="text-xs text-[#9CA3AF] truncate">{chat.lastMsg.content}</p>
-              </div>
-              <span className="text-[10px] text-[#9CA3AF]">{timeAgo(chat.lastMsg.createdAt)}</span>
-            </div>
-          ))
-        )}
-      </div>
+  <div className="p-4 space-y-4">
+    <h2 className="text-lg font-bold text-white mb-4">My Whispers</h2>
+    {posts.filter(post => post.comments.some(c => c.displayName === 'Anonymous')).length === 0 ? (
+       <div className="text-center text-[#9CA3AF] mt-10">You haven't whispered under any Echo yet.</div>
     ) : (
-      <div className="flex flex-col flex-1">
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {inboxMessages.filter(m => m.senderKey === activeChat || m.receiverKey === activeChat).slice().reverse().map(msg => {
-            const isMe = msg.senderKey === deviceKey;
-            return (
-              <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                <span className="text-[10px] text-[#9CA3AF] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
-                <div className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] text-white rounded-br-sm' : 'bg-[#14151C] border border-[#242632] text-[#F4F4F7] rounded-bl-sm'}`}>
-                  <p className="text-[15px]">{msg.content}</p>
-                </div>
-                <span className="text-[10px] text-[#9CA3AF] mt-1 px-1">{timeAgo(msg.createdAt)}</span>
-              </div>
-            )
-          })}
-          <div ref={chatEndRef} />
-        </div>
-
-        <div className="p-3 bg-[#08090D] border-t border-[#242632]">
-          <div className="flex gap-2">
-            <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
-            <button onClick={() => {
-               if (dmTexts['reply']?.trim()) {
-                 fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: activeChat, content: dmTexts['reply'] })});
-                 setDmTexts({...dmTexts, 'reply': ''});
-                 setTimeout(fetchInbox, 1000);
-               }
-            }} className="text-sm font-bold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
-          </div>
-        </div>
-      </div>
+       posts.map(post => {
+         const myWhispers = post.comments.filter(c => c.displayName === 'Anonymous');
+         if (myWhispers.length === 0) return null;
+         
+         return (
+           <div key={post.id} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl mb-3">
+             <p className="text-xs text-[#9CA3AF] mb-2 truncate">On: "{post.content}"</p>
+             <div className="space-y-2 border-l-2 border-[#8B5CF6] pl-3">
+               {myWhispers.map(w => (
+                 <p key={w.id} className="text-sm text-[#F4F4F7]">{w.content}</p>
+               ))}
+             </div>
+           </div>
+         )
+       })
     )}
   </div>
 
@@ -572,6 +502,16 @@ export default function Home() {
             
             <div className="p-3 bg-[#08090D] border border-[#242632] rounded-xl mb-4 text-sm text-[#9CA3AF] italic border-l-2 border-l-[#8B5CF6]">
               "{amplifyTarget.content}"
+            </div>
+
+            <div className="flex gap-2 mb-3">
+              <input 
+                type="text" 
+                placeholder="Your Name (Optional)" 
+                value={amplifyName}
+                onChange={(e) => setAmplifyName(e.target.value)}
+                className="w-full bg-transparent border-b border-[#242632] pb-1 text-xs text-[#9CA3AF] outline-none focus:border-[#8B5CF6]" 
+              />
             </div>
 
             <textarea 
