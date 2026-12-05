@@ -391,15 +391,15 @@ export default function Home() {
               {!activeChat ? (
                 <div className="p-4 space-y-2 overflow-y-auto h-full">
                   <h2 className="text-sm font-semibold text-white mb-4 px-2">Your Whispers</h2>
-                  {Object.values(inboxMessages.filter(m => m.senderKey === deviceKey).reduce((acc: any, msg) => {
-                    const partner = msg.receiverKey;
+                  {Object.values(inboxMessages.filter(m => m.senderKey === deviceKey || m.receiverKey === deviceKey).reduce((acc: any, msg) => {
+                    const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
                     if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
                     return acc;
                   }, {})).length === 0 ? (
                     <div className="text-center text-[#888] mt-10">You haven't whispered to anyone yet.</div>
                   ) : (
-                    Object.values(inboxMessages.filter(m => m.senderKey === deviceKey).reduce((acc: any, msg) => {
-                      const partner = msg.receiverKey;
+                    Object.values(inboxMessages.filter(m => m.senderKey === deviceKey || m.receiverKey === deviceKey).reduce((acc: any, msg) => {
+                      const partner = msg.senderKey === deviceKey ? msg.receiverKey : msg.senderKey;
                       if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
                       return acc;
                     }, {})).map((chat: any) => (
@@ -423,7 +423,7 @@ export default function Home() {
                       const isMe = msg.senderKey === deviceKey;
                       return (
                         <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                          <span className="text-[10px] text-[#666] mb-1 px-1">{isMe ? (msg.senderName || 'You') : (msg.senderName || 'Anonymous')}</span>
+                          <span className="text-[10px] text-[#666] mb-1 px-1">{isMe ? 'You' : (msg.senderName || 'Anonymous')}</span>
                           <div className={`max-w-[80%] p-3 rounded-2xl text-[15px] font-serif leading-relaxed ${isMe ? 'bg-[#8B5CF6] text-white rounded-br-sm' : 'bg-[#111] border border-[#222] text-[#E5E5E5] rounded-bl-sm'}`}>
                             <p>{msg.content}</p>
                           </div>
@@ -437,11 +437,11 @@ export default function Home() {
                   <div className="flex-shrink-0 p-3 bg-[#08080A] border-t border-[#1C1C1E]">
                     <div className="flex gap-2">
                       <input type="text" placeholder="Reply in private..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#111] border border-[#222] rounded-full px-4 py-2.5 text-sm text-white outline-none focus:border-[#8B5CF6]" />
-                      <button onClick={() => {
+                      <button onClick={async () => {
                          if (dmTexts['reply']?.trim()) {
-                           fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, senderName: dmName || 'Anonymous', receiverKey: activeChat, content: dmTexts['reply'] })});
+                           await fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, senderName: dmName || 'Anonymous', receiverKey: activeChat, content: dmTexts['reply'] })});
                            setDmTexts({...dmTexts, 'reply': ''});
-                           setTimeout(fetchInbox, 1000);
+                           fetchInbox();
                          }
                       }} className="text-sm font-semibold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
                     </div>
