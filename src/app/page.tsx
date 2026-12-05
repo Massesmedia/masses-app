@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 
 type Comment = { id: string; displayName: string; content: string; gifUrl: string | null; likes: number; createdAt: string };
 type Post = { id: string; displayName: string; content: string; gifUrl: string | null; authorKey: string | null; likes: number; createdAt: string; comments: Comment[] };
-type DirectMessage = { id: string; senderKey: string; receiverKey: string; content: string; createdAt: string };
+type DirectMessage = { id: string; senderKey: string; senderName: string; receiverKey: string; content: string; createdAt: string };
 type ProfileData = { name: string; posts: Post[]; replies: Comment[]; authorKey: string };
 
 const Logo = ({ className }: { className?: string }) => (
@@ -112,7 +112,6 @@ export default function Home() {
     localStorage.setItem('masses_current_tab', newTab);
   };
 
-  // Fetch posts logic (Fixed for Search)
   useEffect(() => { 
     if (deviceKey && !viewingProfile) {
       if (tab === 'inbox') fetchInbox();
@@ -120,7 +119,6 @@ export default function Home() {
     }
   }, [sort, tab, deviceKey, viewingProfile]);
 
-  // Search Debounce
   useEffect(() => {
     if (tab === 'search') {
       const delayDebounceFn = setTimeout(() => {
@@ -131,7 +129,6 @@ export default function Home() {
   }, [searchQuery]);
 
   const fetchPosts = async () => {
-    // Don't show loading skeleton if we are just typing in search
     if (tab !== 'search') setIsLoading(true);
     
     let url = '/api/posts';
@@ -220,8 +217,20 @@ export default function Home() {
 
   const sendDM = async () => {
     if (!dmTarget || !dmTexts[dmTarget.name]?.trim()) return;
+    
     const nameToUse = dmName.trim() || 'Anonymous';
-    await fetch('/api/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderKey: deviceKey, receiverKey: dmTarget.authorKey, content: `[${nameToUse}] ${dmTexts[dmTarget.name]}` }) });
+    
+    await fetch('/api/inbox', { 
+      method: 'POST', 
+      headers: { 'Content-Type': 'application/json' }, 
+      body: JSON.stringify({ 
+        senderKey: deviceKey, 
+        senderName: nameToUse,
+        receiverKey: dmTarget.authorKey, 
+        content: dmTexts[dmTarget.name] 
+      }) 
+    });
+    
     setDmTexts({ ...dmTexts, [dmTarget.name]: '' });
     setDmName('');
     setDmTarget(null);
@@ -245,21 +254,40 @@ export default function Home() {
   };
 
   const handleAmplify = async () => {
-    if (!amplifyTarget) return;
-    let shareText = amplifyTarget.content;
-    const nameStr = amplifyName.trim() ? `${amplifyName.trim()}: ` : '';
+    if (!amplifyTarget || !canPost) return;
+    
+    setCanPost(false);
+    setCooldown(60);
+
+    let newContent = `Amplifying @${amplifyTarget.displayName}:\n"${amplifyTarget.content}"`;
     if (amplifyText.trim()) {
-      shareText = `"${nameStr}${amplifyText.trim()}"\n\n— Regarding this Echo:\n"${amplifyTarget.content}"`;
+      newContent = `"${amplifyText.trim()}"\n\n— Amplifying @${amplifyTarget.displayName}:\n"${amplifyTarget.content}"`;
     }
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: 'Masses', text: shareText, url: window.location.origin });
-      } else {
-        await navigator.clipboard.writeText(`${shareText}\n\nRead more on Masses: ${window.location.origin}`);
-        alert("Copied to clipboard!");
+
+    const res = await fetch('/api/posts', { 
+      method: 'POST', 
+      headers: { 'Content-Type': 'application/json' }, 
+      body: JSON.stringify({ 
+        content: newContent, 
+        display_name: amplifyName.trim() || displayName || 'Anonymous',
+        authorKey: deviceKey 
+      }) 
+    });
+
+    if (res.ok) {
+      const newPost = await res.json();
+      if (newPost.id) {
+        const currentIds = JSON.parse(localStorage.getItem('masses_my_posts') || '[]');
+        localStorage.setItem('masses_my_posts', JSON.stringify([...currentIds, newPost.id]));
       }
-    } catch (err) {}
-    setAmplifyTarget(null); setAmplifyText(''); setAmplifyName('');
+      setAmplifyTarget(null);
+      setAmplifyText('');
+      setAmplifyName('');
+      setTab('feed');
+      fetchPosts();
+    } else {
+      setCanPost(true); setCooldown(0);
+    }
   };
 
   const toggleThread = (id: string) => {
@@ -395,7 +423,7 @@ export default function Home() {
                       const isMe = msg.senderKey === deviceKey;
                       return (
                         <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                          <span className="text-[10px] text-[#666] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
+                          <span className="text-[10px] text-[#666] mb-1 px-1">{isMe ? (msg.senderName || 'You') : (msg.senderName || 'Anonymous')}</span>
                           <div className={`max-w-[80%] p-3 rounded-2xl text-[15px] font-serif leading-relaxed ${isMe ? 'bg-[#8B5CF6] text-white rounded-br-sm' : 'bg-[#111] border border-[#222] text-[#E5E5E5] rounded-bl-sm'}`}>
                             <p>{msg.content}</p>
                           </div>
@@ -411,7 +439,7 @@ export default function Home() {
                       <input type="text" placeholder="Reply in private..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#111] border border-[#222] rounded-full px-4 py-2.5 text-sm text-white outline-none focus:border-[#8B5CF6]" />
                       <button onClick={() => {
                          if (dmTexts['reply']?.trim()) {
-                           fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: activeChat, content: dmTexts['reply'] })});
+                           fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, senderName: dmName || 'Anonymous', receiverKey: activeChat, content: dmTexts['reply'] })});
                            setDmTexts({...dmTexts, 'reply': ''});
                            setTimeout(fetchInbox, 1000);
                          }
@@ -580,18 +608,18 @@ export default function Home() {
         )}
 
         {isComposerOpen && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#08080A]/95 backdrop-blur-xl">
-            <div className="w-full h-full max-w-[600px] p-6 flex flex-col relative">
-              <div className="flex justify-between items-center mb-8">
+          <div className="fixed inset-0 z-[100] bg-[#08080A]/95 backdrop-blur-xl overflow-y-auto">
+            <div className="w-full min-h-screen max-w-[600px] mx-auto p-6 flex flex-col">
+              <div className="flex justify-between items-center mb-8 flex-shrink-0">
                 <span className="text-sm font-semibold text-white">Speak to the void</span>
-                <button onClick={() => setIsComposerOpen(false)} className="text-[#888] text-xl">✕</button>
+                <button onClick={() => setIsComposerOpen(false)} className="text-[#888] text-xl p-2">✕</button>
               </div>
               
-              <input type="text" placeholder="Optional Name (Anonymous by default)" maxLength={28} value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="w-full bg-transparent border-b border-[#222] pb-3 mb-6 text-sm text-[#8B5CF6] outline-none focus:border-[#8B5CF6] placeholder-[#666]" />
+              <input type="text" placeholder="Optional Name (Anonymous by default)" maxLength={28} value={displayName} onChange={(e) => setDisplayName(e.target.value)} className="w-full bg-transparent border-b border-[#222] pb-3 mb-6 text-sm text-[#8B5CF6] outline-none focus:border-[#8B5CF6] placeholder-[#666] flex-shrink-0" />
               
-              <textarea value={content} onChange={(e) => setContent(e.target.value)} maxLength={600} placeholder="Whisper your secret, your pain, or your truth. No one will ever know it was you." className="w-full flex-1 bg-transparent outline-none resize-none text-2xl text-white placeholder-[#444] font-serif leading-relaxed" autoFocus />
+              <textarea value={content} onChange={(e) => setContent(e.target.value)} maxLength={600} placeholder="Whisper your secret, your pain, or your truth. No one will ever know it was you." className="w-full min-h-[300px] bg-transparent outline-none resize-none text-2xl text-white placeholder-[#444] font-serif leading-relaxed flex-grow" autoFocus />
               
-              <div className="flex justify-between items-center mt-6 border-t border-[#1C1C1E] pt-6">
+              <div className="flex justify-between items-center mt-6 border-t border-[#1C1C1E] pt-6 flex-shrink-0 pb-10">
                 <span className={`text-xs ${content.length > 550 ? 'text-[#F59E0B]' : 'text-[#666]'}`}>{content.length}/600</span>
                 <button onClick={submitPost} disabled={!content.trim() || !canPost} className="bg-[#8B5CF6] text-white font-bold py-3 px-8 rounded-full text-sm disabled:opacity-50 hover:bg-[#7C3AED] transition-colors">
                   {canPost ? 'Release Echo' : `Wait ${cooldown}s`}
