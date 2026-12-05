@@ -154,10 +154,9 @@ export default function Home() {
     await fetch('/api/likes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: commentId, type: 'comment' }) });
   };
 
-  const checkVerification = (name: string) => {
-    if (!name || name === 'Anonymous') return false;
-    
-    const userPosts = posts.filter(p => p.displayName === name);
+  const checkVerification = (authorKey: string) => {
+    if (!authorKey || authorKey === 'unknown') return false;
+    const userPosts = posts.filter(p => p.authorKey === authorKey);
     let totalLikes = 0;
     let totalReplies = 0; 
 
@@ -166,20 +165,20 @@ export default function Home() {
       totalReplies += p.comments.length; 
     });
 
-    // NEW RULE: 3 Likes AND 3 Replies on their posts
     return totalLikes >= 3 && totalReplies >= 3;
   };
 
   const openProfile = (name: string, authorKey: string) => {
-    const userPosts = posts.filter(p => p.displayName === name);
+    const userPosts = posts.filter(p => p.authorKey === authorKey);
     const userReplies: Comment[] = [];
     posts.forEach(p => {
       p.comments.forEach(c => {
         if (c.displayName === name) userReplies.push(c);
       });
     });
-    const isMe = userPosts.some(p => p.authorKey === deviceKey) || authorKey === deviceKey;
-    setViewingProfile({ name, posts: userPosts, replies: userReplies, authorKey: isMe ? (deviceKey || 'me') : authorKey });
+    const isMe = authorKey === deviceKey;
+    const displayName = userPosts.length > 0 ? userPosts[0].displayName : name;
+    setViewingProfile({ name: displayName, posts: userPosts, replies: userReplies, authorKey: isMe ? (deviceKey || 'me') : authorKey });
     setProfileTab('echoes');
   };
 
@@ -303,9 +302,9 @@ export default function Home() {
               <div className={`w-24 h-24 rounded-full flex items-center justify-center font-bold text-4xl text-white bg-gradient-to-br ${getAvatarGradient(viewingProfile.name)} mb-4 shadow-lg`}>{viewingProfile.name.charAt(0).toUpperCase()}</div>
               <div className="flex items-center gap-2 mb-1">
                 <h2 className="text-2xl font-bold text-white">{viewingProfile.name}</h2>
-                {checkVerification(viewingProfile.name) && (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]"><path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" /></svg>)}
+                {checkVerification(viewingProfile.authorKey) && (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6 text-[#8B5CF6]"><path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" /></svg>)}
               </div>
-              <p className="text-xs text-[#9CA3AF] mb-4">{checkVerification(viewingProfile.name) ? 'Verified' : 'Anonymous'}</p>
+              <p className="text-xs text-[#9CA3AF] mb-4">{checkVerification(viewingProfile.authorKey) ? 'Verified' : 'Anonymous'}</p>
             </div>
             <div className="flex border-b border-[#242632]">
               <button onClick={() => setProfileTab('echoes')} className={`flex-1 py-3 text-sm font-bold ${profileTab === 'echoes' ? 'text-[#8B5CF6] border-b-2 border-[#8B5CF6]' : 'text-[#9CA3AF]'}`}>Echoes ({viewingProfile.posts.length})</button>
@@ -367,8 +366,8 @@ export default function Home() {
                 )}
               </div>
             ) : (
-              <div className="flex flex-col flex-1">
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <div className="flex flex-col flex-1 relative">
+                <div className="flex-1 overflow-y-auto p-4 space-y-4 pb-20">
                   {inboxMessages.filter(m => (m.senderKey === activeChat && m.receiverKey === deviceKey) || (m.receiverKey === activeChat && m.senderKey === deviceKey)).slice().reverse().map(msg => {
                     const isMe = msg.senderKey === deviceKey;
                     return (
@@ -384,7 +383,8 @@ export default function Home() {
                   <div ref={chatEndRef} />
                 </div>
 
-                <div className="p-3 bg-[#08090D] border-t border-[#242632]">
+                {/* FIXED BOTTOM INPUT */}
+                <div className="absolute bottom-0 left-0 right-0 p-3 bg-[#08090D] border-t border-[#242632]">
                   <div className="flex gap-2">
                     <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
                     <button onClick={() => {
@@ -409,7 +409,7 @@ export default function Home() {
                 <div onClick={() => openProfile(post.displayName, post.authorKey || 'unknown')} className={`w-11 h-11 rounded-full flex-shrink-0 flex items-center justify-center font-bold text-lg text-white bg-gradient-to-br ${avatarGradient} cursor-pointer`}>{post.displayName.charAt(0).toUpperCase()}</div>
                 <div className="flex-1 min-w-0">
                   <div onClick={() => openProfile(post.displayName, post.authorKey || 'unknown')} className="flex justify-between text-[13px] text-[#9CA3AF] mb-1 cursor-pointer">
-                    <span className="truncate flex items-center gap-1.5">{post.displayName} {checkVerification(post.displayName) && (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-[#8B5CF6]"><path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" /></svg>)}<span className="text-[10px] opacity-70">• {timeAgo(post.createdAt)}</span></span>
+                    <span className="truncate flex items-center gap-1.5">{post.displayName} {checkVerification(post.authorKey || 'unknown') && (<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 text-[#8B5CF6]"><path fillRule="evenodd" d="M8.603 3.799A4.49 4.49 0 0112 2.25c1.357 0 2.573.6 3.397 1.549a4.49 4.49 0 013.498 1.307 4.491 4.491 0 011.307 3.497A4.49 4.49 0 0121.75 12a4.49 4.49 0 01-1.549 3.397 4.491 4.491 0 01-1.307 3.497 4.491 4.491 0 01-3.497 1.307A4.49 4.49 0 0112 21.75a4.49 4.49 0 01-3.397-1.549 4.49 4.49 0 01-3.498-1.306 4.491 4.491 0 01-1.307-3.498A4.49 4.49 0 012.25 12c0-1.357.6-2.573 1.549-3.397a4.49 4.49 0 011.307-3.497 4.49 4.49 0 013.497-1.307zm7.007 6.387a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clipRule="evenodd" /></svg>)}<span className="text-[10px] opacity-70">• {timeAgo(post.createdAt)}</span></span>
                   </div>
                   <p className="text-[16px] mb-4 whitespace-pre-wrap">{post.content}</p>
                   <div className="flex items-center gap-6">
