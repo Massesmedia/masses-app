@@ -1,3 +1,34 @@
+import { NextResponse } from 'next/server';
+import { PrismaClient } from '@prisma/client';
+const prisma = new PrismaClient();
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const key = searchParams.get('key');
+
+  if (!key) return NextResponse.json({ error: 'Key required' }, { status: 400 });
+
+  try {
+    const received = await prisma.directMessage.findMany({
+      where: { receiverKey: key },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const sent = await prisma.directMessage.findMany({
+      where: { senderKey: key },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const allMessages = [...received, ...sent].sort((a, b) => 
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+
+    return NextResponse.json({ messages: allMessages });
+  } catch (error) {
+    return NextResponse.json({ error: 'Failed to fetch inbox' }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -6,7 +37,7 @@ export async function POST(request: Request) {
       data: {
         postId: body.postId || null, 
         senderKey: body.senderKey,
-        senderName: body.senderName || 'Anonymous', // <-- THIS SAVES THE NAME
+        senderName: body.senderName || 'Anonymous', // <--- CRITICAL FIX
         receiverKey: body.receiverKey,
         content: body.content,
       },
