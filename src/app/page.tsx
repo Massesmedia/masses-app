@@ -155,19 +155,19 @@ export default function Home() {
   };
 
   const checkVerification = (name: string) => {
-    if (!name) return false;
-    const userPosts = posts.filter(p => p.displayName === name);
-    let userRepliesCount = 0;
-    let totalLikes = 0;
+    if (!name || name === 'Anonymous') return false;
     
-    posts.forEach(p => {
-      p.comments.forEach(c => {
-        if (c.displayName === name) userRepliesCount++;
-      });
-      if (p.displayName === name) totalLikes += (p.likes || 0);
+    const userPosts = posts.filter(p => p.displayName === name);
+    let totalLikes = 0;
+    let totalReplies = 0; 
+
+    userPosts.forEach(p => {
+      totalLikes += (p.likes || 0);
+      totalReplies += p.comments.length; 
     });
 
-    return userPosts.length >= 3 && userRepliesCount >= 5 && totalLikes >= 5;
+    // NEW RULE: 3 Likes AND 3 Replies on their posts
+    return totalLikes >= 3 && totalReplies >= 3;
   };
 
   const openProfile = (name: string, authorKey: string) => {
