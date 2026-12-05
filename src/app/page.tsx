@@ -1,8 +1,9 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 type Comment = { id: string; displayName: string; content: string; gifUrl: string | null; likes: number; createdAt: string };
 type Post = { id: string; displayName: string; content: string; gifUrl: string | null; authorKey: string | null; likes: number; createdAt: string; comments: Comment[] };
+type DirectMessage = { id: string; senderKey: string; receiverKey: string; content: string; createdAt: string };
 type ProfileData = { name: string; posts: Post[]; replies: Comment[]; authorKey: string };
 
 const Logo = ({ className }: { className?: string }) => (
@@ -39,11 +40,14 @@ export default function Home() {
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [deviceKey, setDeviceKey] = useState<string | null>(null);
+  const [inboxMessages, setInboxMessages] = useState<DirectMessage[]>([]);
+  const [dmTexts, setDmTexts] = useState<{ [key: string]: string }>({});
   
   const [viewingProfile, setViewingProfile] = useState<ProfileData | null>(null);
   const [profileTab, setProfileTab] = useState<'echoes' | 'whispers'>('echoes');
   const [trendingTags, setTrendingTags] = useState<{tag: string, count: number}[]>([]);
 
+  const [activeChat, setActiveChat] = useState<string | null>(null);
   const [likedPosts, setLikedPosts] = useState<Set<string>>(new Set());
   const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
   const [replyingTo, setReplyingTo] = useState<{ id: string, name: string } | null>(null);
@@ -51,10 +55,11 @@ export default function Home() {
   const [whisperNames, setWhisperNames] = useState<{ [key: string]: string }>({});
   const [dmTarget, setDmTarget] = useState<ProfileData | null>(null);
   const [dmName, setDmName] = useState('');
-  const [dmTexts, setDmTexts] = useState<{ [key: string]: string }>({});
   const [amplifyTarget, setAmplifyTarget] = useState<Post | null>(null);
   const [amplifyText, setAmplifyText] = useState('');
   const [amplifyName, setAmplifyName] = useState('');
+
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let key = localStorage.getItem('masses_device_key');
@@ -88,15 +93,23 @@ export default function Home() {
     }
   }, [cooldown]);
 
+  useEffect(() => {
+    if (tab === 'inbox' && activeChat) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [inboxMessages, tab, activeChat]);
+
   const setTab = (newTab: 'feed' | 'search' | 'my-posts' | 'inbox') => {
     setTabState(newTab);
     setViewingProfile(null);
+    setActiveChat(null);
     localStorage.setItem('masses_current_tab', newTab);
   };
 
   useEffect(() => { 
     if (deviceKey && !viewingProfile) {
-      fetchPosts(); 
+      if (tab === 'inbox') fetchInbox();
+      else fetchPosts(); 
     }
   }, [sort, tab, searchQuery, deviceKey, viewingProfile]);
 
@@ -109,6 +122,14 @@ export default function Home() {
     const res = await fetch(url);
     const data = await res.json();
     setPosts(data.posts || []);
+    setIsLoading(false);
+  };
+
+  const fetchInbox = async () => {
+    setIsLoading(true);
+    const res = await fetch(`/api/inbox?key=${deviceKey}`);
+    const data = await res.json();
+    setInboxMessages(data.messages || []);
     setIsLoading(false);
   };
 
@@ -253,8 +274,8 @@ export default function Home() {
       
       <header className="sticky top-0 bg-[#08090D]/90 backdrop-blur-xl border-b border-[#242632] p-4 flex justify-between items-center z-40">
         <div className="flex items-center gap-3">
-          {viewingProfile ? (
-            <button onClick={() => setViewingProfile(null)} className="text-[#9CA3AF] hover:text-white flex items-center gap-2 font-semibold">← Back</button>
+          {viewingProfile || (tab === 'inbox' && activeChat) ? (
+            <button onClick={() => { setViewingProfile(null); setActiveChat(null); }} className="text-[#9CA3AF] hover:text-white flex items-center gap-2 font-semibold">← Back</button>
           ) : (
             <>
               <button onClick={() => setIsMenuOpen(true)} className="text-[#9CA3AF] hover:text-white p-2 -ml-2">
@@ -316,23 +337,66 @@ export default function Home() {
             </button>
           </div>
         ) : tab === 'inbox' ? (
-          <div className="p-4 space-y-4">
-            <h2 className="text-lg font-bold text-white mb-4">My Whispers</h2>
-            {posts.filter(post => post.comments.some(c => c.displayName === 'Anonymous')).length === 0 ? (
-               <div className="text-center text-[#9CA3AF] mt-10">You haven't whispered under any Echo yet.</div>
+          <div className="flex flex-col h-[calc(100vh-140px)]">
+            {!activeChat ? (
+              <div className="p-4 space-y-2 overflow-y-auto">
+                <h2 className="text-lg font-bold text-white mb-4">My Whispers</h2>
+                {Object.values(inboxMessages.filter(m => m.senderKey === deviceKey).reduce((acc: any, msg) => {
+                  const partner = msg.receiverKey;
+                  if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
+                  return acc;
+                }, {})).length === 0 ? (
+                  <div className="text-center text-[#9CA3AF] mt-10">You haven't whispered to anyone yet.</div>
+                ) : (
+                  Object.values(inboxMessages.filter(m => m.senderKey === deviceKey).reduce((acc: any, msg) => {
+                    const partner = msg.receiverKey;
+                    if (!acc[partner]) acc[partner] = { partner, lastMsg: msg };
+                    return acc;
+                  }, {})).map((chat: any) => (
+                    <div key={chat.partner} onClick={() => setActiveChat(chat.partner)} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl cursor-pointer hover:border-[#8B5CF6] transition-all flex items-center gap-3">
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-white bg-gradient-to-br ${getAvatarGradient(chat.partner)}`}>
+                        {chat.partner.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-white">Anon_{chat.partner.slice(0,4)}</p>
+                        <p className="text-xs text-[#9CA3AF] truncate">{chat.lastMsg.content}</p>
+                      </div>
+                      <span className="text-[10px] text-[#9CA3AF]">{timeAgo(chat.lastMsg.createdAt)}</span>
+                    </div>
+                  ))
+                )}
+              </div>
             ) : (
-               posts.map(post => {
-                 const myWhispers = post.comments.filter(c => c.displayName === 'Anonymous');
-                 if (myWhispers.length === 0) return null;
-                 return (
-                   <div key={post.id} className="p-4 bg-[#14151C] border border-[#242632] rounded-xl mb-3">
-                     <p className="text-xs text-[#9CA3AF] mb-2 truncate">On: "{post.content}"</p>
-                     <div className="space-y-2 border-l-2 border-[#8B5CF6] pl-3">
-                       {myWhispers.map(w => (<p key={w.id} className="text-sm text-[#F4F4F7]">{w.content}</p>))}
-                     </div>
-                   </div>
-                 )
-               })
+              <div className="flex flex-col flex-1">
+                <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                  {inboxMessages.filter(m => (m.senderKey === activeChat && m.receiverKey === deviceKey) || (m.receiverKey === activeChat && m.senderKey === deviceKey)).slice().reverse().map(msg => {
+                    const isMe = msg.senderKey === deviceKey;
+                    return (
+                      <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                        <span className="text-[10px] text-[#9CA3AF] mb-1 px-1">{isMe ? 'You' : 'Anonymous'}</span>
+                        <div className={`max-w-[80%] p-3 rounded-2xl ${isMe ? 'bg-gradient-to-br from-[#8B5CF6] to-[#DB2777] text-white rounded-br-sm' : 'bg-[#14151C] border border-[#242632] text-[#F4F4F7] rounded-bl-sm'}`}>
+                          <p className="text-[15px]">{msg.content}</p>
+                        </div>
+                        <span className="text-[10px] text-[#9CA3AF] mt-1 px-1">{timeAgo(msg.createdAt)}</span>
+                      </div>
+                    )
+                  })}
+                  <div ref={chatEndRef} />
+                </div>
+
+                <div className="p-3 bg-[#08090D] border-t border-[#242632]">
+                  <div className="flex gap-2">
+                    <input type="text" placeholder="Reply to whisper..." onChange={(e) => setDmTexts({...dmTexts, 'reply': e.target.value})} className="flex-1 bg-[#14151C] border border-[#242632] rounded-full px-4 py-2 text-sm text-white outline-none focus:border-[#8B5CF6]" />
+                    <button onClick={() => {
+                       if (dmTexts['reply']?.trim()) {
+                         fetch('/api/inbox', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ senderKey: deviceKey, receiverKey: activeChat, content: dmTexts['reply'] })});
+                         setDmTexts({...dmTexts, 'reply': ''});
+                         setTimeout(fetchInbox, 1000);
+                       }
+                    }} className="text-sm font-bold bg-[#8B5CF6] text-white px-4 rounded-full">Send</button>
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         ) : posts.length === 0 ? (
