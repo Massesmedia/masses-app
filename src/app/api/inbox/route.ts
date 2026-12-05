@@ -6,7 +6,7 @@ export async function POST(request: Request) {
       data: {
         postId: body.postId || null, 
         senderKey: body.senderKey,
-        senderName: body.senderName || 'Anonymous', // <-- SAVES THE NAME
+        senderName: body.senderName || 'Anonymous', // <-- THIS SAVES THE NAME
         receiverKey: body.receiverKey,
         content: body.content,
       },
