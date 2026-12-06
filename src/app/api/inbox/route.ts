@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
+
 const prisma = new PrismaClient();
+
+export const dynamic = 'force-dynamic'; // <--- THIS IS THE MAGIC FIX
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -25,6 +28,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({ messages: allMessages });
   } catch (error) {
+    console.error("INBOX GET ERROR:", error);
     return NextResponse.json({ error: 'Failed to fetch inbox' }, { status: 500 });
   }
 }
@@ -37,7 +41,7 @@ export async function POST(request: Request) {
       data: {
         postId: body.postId || null, 
         senderKey: body.senderKey,
-        senderName: body.senderName || 'Anonymous', // <--- CRITICAL FIX
+        senderName: body.senderName || 'Anonymous',
         receiverKey: body.receiverKey,
         content: body.content,
       },
